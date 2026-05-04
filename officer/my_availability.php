@@ -82,7 +82,7 @@ $baseUrl   = '../';
 
                 <!-- Day availability grid -->
                 <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:10px;">
-                    Tick the days you are free — add up to 2 slots per day (must have a gap between them):
+                    Tick the days you are free — add multiple time slots per day:
                 </div>
                 <div id="availGrid" style="margin-bottom:18px;">
                 <?php
@@ -90,8 +90,6 @@ $baseUrl   = '../';
                 foreach ($avDays as $avDay):
                     $daySlots = $availByDay[$avDay] ?? [];
                     $hasSlots = !empty($daySlots);
-                    $slot1 = $daySlots[0] ?? null;
-                    $slot2 = $daySlots[1] ?? null;
                 ?>
                 <div class="avail-row <?= $hasSlots ? 'active' : '' ?>" id="row_<?= $avDay ?>" style="border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:8px;transition:.15s;">
                     <!-- Day header row -->
@@ -105,31 +103,34 @@ $baseUrl   = '../';
                         </label>
                         <span id="notime_<?= $avDay ?>" style="font-size:12px;color:var(--text-muted);font-style:italic;<?= $hasSlots ? 'display:none;' : '' ?>">Not available</span>
                     </div>
-                    <!-- Slot fields -->
+                    <!-- Slot fields container -->
                     <div id="slots_<?= $avDay ?>" class="<?= $hasSlots ? 'show-times' : 'hidden-times' ?>" style="padding-left:26px;">
-                        <!-- Slot 1 -->
-                        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;">
-                            <span style="color:var(--text-muted);font-size:11px;min-width:44px;">Slot 1</span>
-                            <input type="time" id="start1_<?= $avDay ?>" value="<?= $slot1 ? substr($slot1['start_time'],0,5) : '08:00' ?>" style="flex:1;">
-                            <span style="color:var(--text-muted);font-size:12px;">to</span>
-                            <input type="time" id="end1_<?= $avDay ?>" value="<?= $slot1 ? substr($slot1['end_time'],0,5) : '10:00' ?>" style="flex:1;">
+                        <div id="slotContainer_<?= $avDay ?>">
+                            <?php if (!empty($daySlots)): ?>
+                                <?php foreach ($daySlots as $idx => $slot): ?>
+                                <div class="time-slot" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;">
+                                    <span style="color:var(--text-muted);font-size:11px;min-width:44px;">Slot <?= $idx + 1 ?></span>
+                                    <input type="time" value="<?= substr($slot['start_time'],0,5) ?>" style="flex:1;">
+                                    <span style="color:var(--text-muted);font-size:12px;">to</span>
+                                    <input type="time" value="<?= substr($slot['end_time'],0,5) ?>" style="flex:1;">
+                                    <?php if ($idx > 0): ?>
+                                    <button type="button" class="btn-remove-slot" onclick="removeSlot(this)" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px;padding:0 4px;" title="Remove slot">✕</button>
+                                    <?php endif; ?>
+                                </div>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="time-slot" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;">
+                                    <span style="color:var(--text-muted);font-size:11px;min-width:44px;">Slot 1</span>
+                                    <input type="time" value="08:00" style="flex:1;">
+                                    <span style="color:var(--text-muted);font-size:12px;">to</span>
+                                    <input type="time" value="10:00" style="flex:1;">
+                                </div>
+                            <?php endif; ?>
                         </div>
-                        <!-- Slot 2 toggle -->
-                        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:12px;">
-                            <input type="checkbox" id="chk2_<?= $avDay ?>" onchange="toggleSlot2('<?= $avDay ?>')"
-                                   <?= $slot2 ? 'checked' : '' ?>
-                                   style="width:14px;height:14px;accent-color:var(--primary);">
-                            <label for="chk2_<?= $avDay ?>" style="cursor:pointer;color:var(--text-muted);margin:0;">
-                                + Add a second free slot (must have a gap between slots)
-                            </label>
-                        </div>
-                        <!-- Slot 2 fields -->
-                        <div id="slot2_<?= $avDay ?>" class="<?= $slot2 ? 'show-times' : 'hidden-times' ?>" style="display:flex;align-items:center;gap:8px;font-size:13px;">
-                            <span style="color:var(--text-muted);font-size:11px;min-width:44px;">Slot 2</span>
-                            <input type="time" id="start2_<?= $avDay ?>" value="<?= $slot2 ? substr($slot2['start_time'],0,5) : '13:00' ?>" style="flex:1;">
-                            <span style="color:var(--text-muted);font-size:12px;">to</span>
-                            <input type="time" id="end2_<?= $avDay ?>" value="<?= $slot2 ? substr($slot2['end_time'],0,5) : '15:00' ?>" style="flex:1;">
-                        </div>
+                        <!-- Add slot button -->
+                        <button type="button" class="btn btn-sm btn-outline dark" onclick="addSlot('<?= $avDay ?>')" style="margin-top:6px;font-size:12px;">
+                            + Add Another Time Slot
+                        </button>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -255,6 +256,42 @@ $baseUrl   = '../';
 .avail-row.active { border-color:var(--primary); background:var(--primary-pale); }
 .avail-row.active label { color:var(--primary); }
 #dropZone:hover { background: var(--primary-pale); }
+
+/* Custom tab styling for availability page */
+.tab-nav { 
+    display: flex; 
+    gap: 8px;
+    padding: 8px;
+    background: var(--bg);
+    border-radius: var(--radius);
+    margin-bottom: 20px;
+}
+.tab-btn {
+    flex: 1; 
+    text-align: center;
+    padding: 10px 16px;
+    font-size: 13px; 
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    transition: all .15s;
+    cursor: pointer;
+    background: transparent;
+}
+.tab-btn:hover  { 
+    background: var(--white); 
+    color: var(--primary);
+    border-color: var(--border);
+}
+.tab-btn.active { 
+    color: var(--primary); 
+    background: var(--white);
+    border-color: var(--border);
+    box-shadow: 0 1px 3px rgba(12,47,99,.1);
+    font-weight: 600;
+}
 </style>
 
 <?php include '../views/footer.php'; ?>
@@ -286,25 +323,41 @@ function toggleDay(day) {
         slots.classList.remove('show-times');
         slots.classList.add('hidden-times');
         notime.style.display = 'inline';
-        // Uncheck slot 2
-        document.getElementById('chk2_' + day).checked = false;
-        document.getElementById('slot2_' + day).classList.remove('show-times');
-        document.getElementById('slot2_' + day).classList.add('hidden-times');
     }
 }
 
-// Toggle second slot
-function toggleSlot2(day) {
-    const chk2 = document.getElementById('chk2_' + day);
-    const slot2 = document.getElementById('slot2_' + day);
+// Add a new time slot
+function addSlot(day) {
+    const container = document.getElementById('slotContainer_' + day);
+    const slots = container.querySelectorAll('.time-slot');
+    const slotNumber = slots.length + 1;
     
-    if (chk2.checked) {
-        slot2.classList.remove('hidden-times');
-        slot2.classList.add('show-times');
-    } else {
-        slot2.classList.remove('show-times');
-        slot2.classList.add('hidden-times');
-    }
+    const newSlot = document.createElement('div');
+    newSlot.className = 'time-slot';
+    newSlot.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;';
+    newSlot.innerHTML = `
+        <span style="color:var(--text-muted);font-size:11px;min-width:44px;">Slot ${slotNumber}</span>
+        <input type="time" value="08:00" style="flex:1;">
+        <span style="color:var(--text-muted);font-size:12px;">to</span>
+        <input type="time" value="10:00" style="flex:1;">
+        <button type="button" class="btn-remove-slot" onclick="removeSlot(this)" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px;padding:0 4px;" title="Remove slot">✕</button>
+    `;
+    
+    container.appendChild(newSlot);
+}
+
+// Remove a time slot
+function removeSlot(button) {
+    const slot = button.closest('.time-slot');
+    const container = slot.parentElement;
+    slot.remove();
+    
+    // Renumber remaining slots
+    const slots = container.querySelectorAll('.time-slot');
+    slots.forEach((slot, index) => {
+        const label = slot.querySelector('span:first-child');
+        label.textContent = 'Slot ' + (index + 1);
+    });
 }
 
 // Submit availability
@@ -316,23 +369,24 @@ function submitAvailability() {
         const chk = document.getElementById('chk_' + day);
         if (!chk.checked) return;
         
-        // Slot 1
-        const start1 = document.getElementById('start1_' + day).value;
-        const end1 = document.getElementById('end1_' + day).value;
-        if (start1 && end1) {
-            slots.push({day, start: start1, end: end1});
-        }
+        const container = document.getElementById('slotContainer_' + day);
+        const timeSlots = container.querySelectorAll('.time-slot');
         
-        // Slot 2 (if checked)
-        const chk2 = document.getElementById('chk2_' + day);
-        if (chk2.checked) {
-            const start2 = document.getElementById('start2_' + day).value;
-            const end2 = document.getElementById('end2_' + day).value;
-            if (start2 && end2) {
-                slots.push({day, start: start2, end: end2});
+        timeSlots.forEach(slotDiv => {
+            const inputs = slotDiv.querySelectorAll('input[type="time"]');
+            const start = inputs[0].value;
+            const end = inputs[1].value;
+            
+            if (start && end && start < end) {
+                slots.push({day, start, end});
             }
-        }
+        });
     });
+    
+    if (slots.length === 0) {
+        showAvailAlert('Please select at least one day and add time slots.', false);
+        return;
+    }
     
     const formData = new FormData();
     formData.append('action', 'save_availability_logged_in');
@@ -344,18 +398,22 @@ function submitAvailability() {
     })
     .then(r => r.json())
     .then(data => {
-        const alert = document.getElementById('availAlert');
-        alert.style.display = 'block';
-        alert.className = 'alert ' + (data.success ? 'alert-success' : 'alert-error');
-        alert.textContent = data.message;
-        window.scrollTo({top: 0, behavior: 'smooth'});
+        showAvailAlert(data.message, data.success);
+        if (data.success) {
+            setTimeout(() => location.reload(), 1500);
+        }
     })
     .catch(err => {
-        const alert = document.getElementById('availAlert');
-        alert.style.display = 'block';
-        alert.className = 'alert alert-error';
-        alert.textContent = 'Error: ' + err.message;
+        showAvailAlert('Error: ' + err.message, false);
     });
+}
+
+function showAvailAlert(message, success) {
+    const alert = document.getElementById('availAlert');
+    alert.style.display = 'block';
+    alert.className = 'alert ' + (success ? 'alert-success' : 'alert-error');
+    alert.textContent = message;
+    window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
 // Schedule upload functions
@@ -411,7 +469,6 @@ function submitScheduleUpload() {
         showUploadAlert(data.message, data.success);
         if (data.success) {
             clearScheduleImage();
-            // Refresh history tab
             setTimeout(() => location.reload(), 1500);
         }
     })

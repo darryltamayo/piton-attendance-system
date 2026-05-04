@@ -250,6 +250,42 @@ $baseUrl   = '../';
 .avail-row.active { border-color:var(--primary); background:var(--primary-pale); }
 .avail-row.active label { color:var(--primary); }
 #dropZone:hover { background: var(--primary-pale); }
+
+/* Custom tab styling for availability page */
+.tab-nav { 
+    display: flex; 
+    gap: 8px;
+    padding: 8px;
+    background: var(--bg);
+    border-radius: var(--radius);
+    margin-bottom: 20px;
+}
+.tab-btn {
+    flex: 1; 
+    text-align: center;
+    padding: 10px 16px;
+    font-size: 13px; 
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    transition: all .15s;
+    cursor: pointer;
+    background: transparent;
+}
+.tab-btn:hover  { 
+    background: var(--white); 
+    color: var(--primary);
+    border-color: var(--border);
+}
+.tab-btn.active { 
+    color: var(--primary); 
+    background: var(--white);
+    border-color: var(--border);
+    box-shadow: 0 1px 3px rgba(12,47,99,.1);
+    font-weight: 600;
+}
 </style>
 
 <?php include '../views/footer.php'; ?>
