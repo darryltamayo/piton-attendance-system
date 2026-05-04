@@ -23,6 +23,9 @@ $current = basename($_SERVER['PHP_SELF']);
     <div class="sidebar-section">Reports</div>
     <a href="print_attendance.php" class="sidebar-link <?= $current==='print_attendance.php'?'active':'' ?>">🖨️ Print Reports</a>
 
+    <div class="sidebar-section">My Account</div>
+    <a href="my_availability.php" class="sidebar-link <?= $current==='my_availability.php'?'active':'' ?>">📅 My Availability</a>
+
     <div class="sidebar-section">Navigation</div>
     <a href="../auth/logout_to_terminal.php" class="sidebar-link" onclick="return confirm('This will log you out and open the Attendance Terminal. Continue?')">🖥️ Attendance Terminal</a>
 </nav>

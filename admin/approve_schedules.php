@@ -119,7 +119,7 @@ include '../views/header.php';
                     </td>
                     <td>
                         <?php if (empty($slots)): ?>
-                            <span style="color:var(--text-muted);font-size:12px;font-style:italic;">No vacant slots extracted</span>
+                            <span style="color:var(--text-muted);font-size:12px;font-style:italic;">No slots - requires manual entry</span>
                         <?php else:
                             // Group by day
                             $slotsByDay = [];
@@ -156,9 +156,9 @@ include '../views/header.php';
                     <td>
                         <?php if ($up['status'] === 'pending'): ?>
                         <div style="display:flex;gap:6px;flex-direction:column;">
-                            <button class="btn btn-sm btn-success"
-                                    onclick="approveSchedule(<?= $up['id'] ?>, this)">
-                                ✅ Approve
+                            <button class="btn btn-sm btn-primary"
+                                    onclick="openManualEntry(<?= $up['id'] ?>, '<?= htmlspecialchars($up['first_name'].' '.$up['last_name']) ?>', '../public/uploads/schedules/<?= htmlspecialchars($up['image_path']) ?>')">
+                                ✏️ Set Availability
                             </button>
                             <button class="btn btn-sm btn-danger"
                                     onclick="rejectSchedule(<?= $up['id'] ?>, this)">
@@ -199,8 +199,78 @@ include '../views/header.php';
     <img id="modalImg" class="modal-img" src="" alt="Schedule">
 </div>
 
+<!-- ✅ NEW: Manual Entry Modal -->
+<div class="modal-overlay" id="manualEntryModal" onclick="if(event.target===this) closeManualEntry()">
+    <div style="background:white;border-radius:12px;max-width:1200px;width:95%;max-height:90vh;overflow:auto;padding:0;" onclick="event.stopPropagation()">
+        <div style="position:sticky;top:0;background:var(--primary);color:white;padding:20px;border-radius:12px 12px 0 0;z-index:10;">
+            <h2 style="margin:0;font-size:20px;">Set Availability - <span id="studentName"></span></h2>
+            <button onclick="closeManualEntry()" style="position:absolute;top:20px;right:20px;background:none;border:none;color:white;font-size:24px;cursor:pointer;line-height:1;">×</button>
+        </div>
+        
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;">
+            <!-- Left: Schedule Image -->
+            <div>
+                <h3 style="margin-bottom:10px;">Uploaded Schedule</h3>
+                <img id="schedulePreview" src="" style="width:100%;border:2px solid var(--border);border-radius:8px;">
+            </div>
+            
+            <!-- Right: Time Slot Selector -->
+            <div>
+                <h3 style="margin-bottom:10px;">Select Vacant Time Slots</h3>
+                <p style="font-size:13px;color:var(--text-muted);margin-bottom:15px;">
+                    Click on time slots when the student is FREE (no classes). Selected slots will be marked as available for OIC duty.
+                </p>
+                
+                <div id="timeSlotGrid" style="display:grid;gap:10px;">
+                    <!-- Will be populated by JavaScript -->
+                </div>
+                
+                <div style="margin-top:20px;padding-top:20px;border-top:1px solid var(--border);">
+                    <button onclick="saveAvailability()" class="btn btn-primary" style="width:100%;">
+                        ✅ Save Availability & Approve
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.time-slot-btn {
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 6px;
+    background: white;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 13px;
+    text-align: left;
+}
+.time-slot-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-pale);
+}
+.time-slot-btn.selected {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+.day-section {
+    margin-bottom: 15px;
+}
+.day-header {
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+</style>
+
 <?php include '../views/footer.php'; ?>
 <script>
+let currentUploadId = null;
+let selectedSlots = [];
+
 function openModal(src) {
     document.getElementById('modalImg').src = src;
     document.getElementById('imgModal').classList.add('open');
@@ -209,8 +279,156 @@ function closeModal() {
     document.getElementById('imgModal').classList.remove('open');
 }
 
+// ✅ Convert 24-hour time to 12-hour format
+function formatTime12Hour(time24) {
+    const [h, m] = time24.split(':');
+    const hour = parseInt(h);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${m} ${ampm}`;
+}
+
+// ✅ NEW: Manual Entry Functions
+function openManualEntry(uploadId, studentName, imagePath) {
+    currentUploadId = uploadId;
+    selectedSlots = [];
+    
+    document.getElementById('studentName').textContent = studentName;
+    document.getElementById('schedulePreview').src = imagePath;
+    document.getElementById('manualEntryModal').classList.add('open');
+    
+    // Build time slot grid
+    buildTimeSlotGrid();
+}
+
+function closeManualEntry() {
+    document.getElementById('manualEntryModal').classList.remove('open');
+    currentUploadId = null;
+    selectedSlots = [];
+}
+
+function buildTimeSlotGrid() {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const morningTimes = [
+        {start: '07:00', end: '08:00'},
+        {start: '08:00', end: '09:00'},
+        {start: '09:00', end: '10:00'},
+        {start: '10:00', end: '11:00'},
+        {start: '11:00', end: '12:00'}
+    ];
+    const afternoonTimes = [
+        {start: '13:00', end: '14:00'},
+        {start: '14:00', end: '15:00'},
+        {start: '15:00', end: '16:00'},
+        {start: '16:00', end: '17:00'}
+    ];
+    
+    const grid = document.getElementById('timeSlotGrid');
+    grid.innerHTML = '';
+    
+    days.forEach(day => {
+        const daySection = document.createElement('div');
+        daySection.className = 'day-section';
+        
+        const dayHeader = document.createElement('div');
+        dayHeader.className = 'day-header';
+        dayHeader.textContent = day;
+        daySection.appendChild(dayHeader);
+        
+        // Morning section
+        const morningLabel = document.createElement('div');
+        morningLabel.style.cssText = 'font-size:11px;font-weight:600;color:var(--text-muted);margin:8px 0 6px 0;text-transform:uppercase;letter-spacing:0.5px;';
+        morningLabel.textContent = '🌅 Morning';
+        daySection.appendChild(morningLabel);
+        
+        const morningGrid = document.createElement('div');
+        morningGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-bottom:12px;';
+        
+        morningTimes.forEach(time => {
+            const btn = document.createElement('button');
+            btn.className = 'time-slot-btn';
+            btn.textContent = `${formatTime12Hour(time.start)} - ${formatTime12Hour(time.end)}`;
+            btn.dataset.day = day;
+            btn.dataset.start = time.start;
+            btn.dataset.end = time.end;
+            
+            btn.onclick = function() {
+                this.classList.toggle('selected');
+                updateSelectedSlots();
+            };
+            
+            morningGrid.appendChild(btn);
+        });
+        daySection.appendChild(morningGrid);
+        
+        // Afternoon section
+        const afternoonLabel = document.createElement('div');
+        afternoonLabel.style.cssText = 'font-size:11px;font-weight:600;color:var(--text-muted);margin:8px 0 6px 0;text-transform:uppercase;letter-spacing:0.5px;';
+        afternoonLabel.textContent = '🌤️ Afternoon';
+        daySection.appendChild(afternoonLabel);
+        
+        const afternoonGrid = document.createElement('div');
+        afternoonGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;';
+        
+        afternoonTimes.forEach(time => {
+            const btn = document.createElement('button');
+            btn.className = 'time-slot-btn';
+            btn.textContent = `${formatTime12Hour(time.start)} - ${formatTime12Hour(time.end)}`;
+            btn.dataset.day = day;
+            btn.dataset.start = time.start;
+            btn.dataset.end = time.end;
+            
+            btn.onclick = function() {
+                this.classList.toggle('selected');
+                updateSelectedSlots();
+            };
+            
+            afternoonGrid.appendChild(btn);
+        });
+        daySection.appendChild(afternoonGrid);
+        
+        grid.appendChild(daySection);
+    });
+}
+
+function updateSelectedSlots() {
+    selectedSlots = [];
+    document.querySelectorAll('.time-slot-btn.selected').forEach(btn => {
+        selectedSlots.push({
+            day: btn.dataset.day,
+            start: btn.dataset.start,
+            end: btn.dataset.end
+        });
+    });
+}
+
+async function saveAvailability() {
+    if (selectedSlots.length === 0) {
+        if (!confirm('No time slots selected. This means the student has NO vacant time. Continue?')) {
+            return;
+        }
+    }
+    
+    const fd = new FormData();
+    fd.append('action', 'approve_schedule_manual');
+    fd.append('upload_id', currentUploadId);
+    fd.append('slots', JSON.stringify(selectedSlots));
+    
+    try {
+        const res = await fetch('../controllers/schedule_upload_controller.php', {method:'POST', body:fd});
+        const data = await res.json();
+        alert(data.message);
+        if (data.success) {
+            closeManualEntry();
+            location.reload();
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
 async function approveSchedule(uploadId, btn) {
-    if (!confirm('Approve this schedule? The extracted availability will be saved for this member.')) return;
+    if (!confirm('Approve this schedule? The manually set availability will be saved for this member.')) return;
     btn.disabled = true; btn.textContent = 'Approving...';
     const fd = new FormData();
     fd.append('action', 'approve_schedule');

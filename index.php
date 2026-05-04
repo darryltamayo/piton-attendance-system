@@ -119,10 +119,8 @@ if ($loggedInUser) {
         <div class="tab-nav">
             <a href="?tab=meeting" class="tab-btn <?= $activeTab === 'meeting' ? 'active' : '' ?>">📅 Meeting Attendance</a>
             <a href="?tab=oic" class="tab-btn <?= $activeTab === 'oic' ? 'active' : '' ?>">🎖️ OIC Duty Attendance</a>
-            <a href="?tab=vacant" class="tab-btn <?= $activeTab === 'vacant' ? 'active' : '' ?>">🕐 Set Availability</a>
-            <a href="?tab=upload_schedule" class="tab-btn <?= $activeTab === 'upload_schedule' ? 'active' : '' ?>">📷 Upload Schedule</a>
-            <a href="?tab=oic_schedule" class="tab-btn <?= $activeTab === 'oic_schedule' ? 'active' : '' ?>">📋 OIC Schedule</a>
-            <a href="?tab=attendance_board" class="tab-btn <?= $activeTab === 'attendance_board' ? 'active' : '' ?>">👥 Attendance Board</a>
+            <a href="?tab=oic_schedule" class="tab-btn <?= $activeTab === 'oic_schedule' ? 'active' : '' ?>">📅 OIC Schedule</a>
+            <a href="?tab=attendance_board" class="tab-btn <?= $activeTab === 'attendance_board' ? 'active' : '' ?>">📊 Attendance Board</a>
         </div>
 
         <!-- Meeting Tab -->
@@ -359,7 +357,7 @@ if ($loggedInUser) {
 
         <?php elseif ($activeTab === 'upload_schedule'): ?>
         <!-- ═══════════════════════════════════════════════════════════════════
-             UPLOAD SCHEDULE TAB — OCR extract from image, submit for approval
+             UPLOAD SCHEDULE TAB — Upload image, officer reviews and approves
         ═══════════════════════════════════════════════════════════════════════ -->
         <div class="tab-content">
             <div class="checkin-form" style="max-width:560px;margin:0 auto;">
@@ -367,8 +365,7 @@ if ($loggedInUser) {
                 <div style="background:var(--primary-pale);border:1.5px solid var(--primary);border-radius:var(--radius);padding:12px 14px;margin-bottom:18px;font-size:13px;line-height:1.6;">
                     <strong>📷 Upload Your Class Schedule</strong><br>
                     Take a photo of your printed class schedule or upload a screenshot.
-                    The system will automatically read your free time slots using AI and submit them
-                    to the attendance officer for approval.
+                    The attendance officer will review your schedule and set your available time slots for OIC duty assignment.
                 </div>
 
                 <div class="alert" id="uploadAlert" style="display:none;"></div>
@@ -385,6 +382,7 @@ if ($loggedInUser) {
                 </div>
 
                 <!-- Image upload area -->
+                <div id="dropZone" style="border:2px dashed var(--primary);border-radius:var(--radius);padding:28px 16px;text-align:center;cursor:pointer;margin-bottom:14px;transition:.2s;"
                 <div id="dropZone" style="border:2px dashed var(--primary);border-radius:var(--radius);padding:28px 16px;text-align:center;cursor:pointer;margin-bottom:14px;transition:.2s;"
                      onclick="document.getElementById('scheduleFile').click()"
                      ondragover="event.preventDefault();this.style.background='var(--primary-pale)'"
@@ -416,7 +414,7 @@ if ($loggedInUser) {
                 </div>
 
                 <button class="btn btn-primary btn-full btn-lg" id="uploadBtn" onclick="submitScheduleUpload()">
-                    📤 Upload & Extract Schedule
+                    📤 Upload Schedule
                 </button>
                 <p style="font-size:11px;color:var(--text-muted);margin-top:10px;text-align:center;">
                     An officer or admin will review and approve your schedule before it takes effect.
@@ -435,111 +433,132 @@ if ($loggedInUser) {
 
         <?php elseif ($activeTab === 'oic_schedule'): ?>
         <!-- ═══════════════════════════════════════════════════════════════════
-             OIC SCHEDULE TAB — Weekly table of Officer In Charge assignments
+             OIC SCHEDULE TAB — Weekly grid of Officer In Charge assignments
         ═══════════════════════════════════════════════════════════════════════ -->
         <div class="tab-content">
             <style>
-            .oic-table { width:100%; border-collapse:collapse; font-size:13px; }
-            .oic-table th { background:var(--primary); color:#fff; padding:10px 12px; text-align:left; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.4px; }
-            .oic-table td { padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
-            .oic-table tr:last-child td { border-bottom:none; }
-            .oic-table tr.today-row td { background:rgba(12,47,99,.06); }
-            .oic-mini-avatar { width:36px; height:36px; border-radius:50%; object-fit:cover; border:2px solid var(--primary); flex-shrink:0; }
-            .oic-mini-initials { width:36px; height:36px; border-radius:50%; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex-shrink:0; }
-            .checkin-badge { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; }
-            .cb-present { background:#dcfce7; color:#166534; }
-            .cb-late    { background:#fef9c3; color:#854d0e; }
-            .cb-absent  { background:#fee2e2; color:#991b1b; }
-            .cb-pending { background:#f1f5f9; color:#64748b; }
+            /* OIC Grid Styles */
+            .oic-grid-table { width:100%; border-collapse:collapse; font-size:11px; min-width:700px; }
+            .oic-grid-table th, .oic-grid-table td { border:1px solid var(--border); padding:6px 8px; text-align:center; vertical-align:middle; }
+            .oic-grid-table thead th { background:var(--primary); color:#fff; font-weight:700; font-size:10px; text-transform:uppercase; letter-spacing:.3px; }
+            .oic-grid-table tbody td:first-child { font-weight:700; color:var(--text-muted); background:#f8fafc; white-space:nowrap; font-size:10px; }
+            .oic-grid-table tbody tr:hover td { background:rgba(12,47,99,.04); }
+            .today-col { background:rgba(12,47,99,.03); }
+            
+            /* Cell cards */
+            .grid-cell-card { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border-radius:6px; font-size:10px; font-weight:600; width:100%; justify-content:center; }
+            .gcc-present { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+            .gcc-late { background:#fef9c3; color:#854d0e; border:1px solid #fcd34d; }
+            .gcc-absent { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+            .gcc-none { background:#f8fafc; color:#94a3b8; border:1px dashed #cbd5e1; font-style:italic; }
+            .gcc-sched { background:var(--primary-pale); color:var(--primary); border:1px solid var(--primary); }
+            .grid-mini-avatar { width:20px; height:20px; border-radius:50%; object-fit:cover; flex-shrink:0; }
+            .grid-initials { width:20px; height:20px; border-radius:50%; background:rgba(12,47,99,.15); display:inline-flex; align-items:center; justify-content:center; font-size:8px; font-weight:700; flex-shrink:0; }
             </style>
 
             <div style="font-size:14px;font-weight:700;color:var(--primary);margin-bottom:14px;">
-                Week of <?= date('F j', strtotime($thisWeekStart)) ?> – <?= date('F j, Y', strtotime($thisWeekStart.' +6 days')) ?>
+                📅 OIC Schedule Grid — Week of <?= date('F j', strtotime($thisWeekStart)) ?> – <?= date('F j, Y', strtotime($thisWeekStart.' +6 days')) ?>
             </div>
 
-            <?php if (empty($weekOicSchedule)): ?>
-                <div class="empty-state" style="padding:40px 20px;">
-                    <div class="empty-icon">📭</div>
-                    <p>No OIC duty scheduled for this week.</p>
-                </div>
-            <?php else: ?>
+            <?php
+            // Build schedule grid data
+            $gridDays = ['Monday','Tuesday','Wednesday','Thursday','Friday']; // Class days only
+            $gridTimeSlots = [];
+            for ($h = 8; $h < 17; $h++) {
+                $gridTimeSlots[] = sprintf('%02d:00:00', $h);
+            }
+            
+            // Organize schedules by day
+            $gridByDay = [];
+            foreach ($weekOicSchedule as $ws) {
+                $gridByDay[$ws['day_of_week']][] = $ws;
+            }
+            ?>
+
             <div style="overflow-x:auto;">
-            <table class="oic-table">
+            <table class="oic-grid-table">
                 <thead>
                     <tr>
-                        <th>Day</th>
-                        <th>Date</th>
-                        <th>Officer In Charge</th>
-                        <th>Student ID</th>
-                        <th>Duty Time</th>
-                        <th>Check-in Status</th>
+                        <th style="width:90px;">Time</th>
+                        <?php foreach ($gridDays as $di => $d):
+                            $dayDate = date('Y-m-d', strtotime($thisWeekStart.' +'.$di.' days'));
+                            $isToday = ($dayDate === date('Y-m-d'));
+                        ?>
+                        <th class="<?= $isToday ? 'today-col' : '' ?>">
+                            <?= substr($d,0,3) ?>
+                            <div style="font-weight:400;font-size:9px;opacity:.8;"><?= date('M j', strtotime($dayDate)) ?></div>
+                            <?php if ($isToday): ?><div style="font-size:8px;background:#fff3;border-radius:3px;padding:1px 4px;margin-top:2px;">Today</div><?php endif; ?>
+                        </th>
+                        <?php endforeach; ?>
                     </tr>
                 </thead>
                 <tbody>
-                <?php
-                $days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-                $schedByDay = [];
-                foreach ($weekOicSchedule as $ws) $schedByDay[$ws['day_of_week']] = $ws;
-
-                foreach ($days as $di => $dayName):
-                    $sched   = $schedByDay[$dayName] ?? null;
-                    $dayDate = date('Y-m-d', strtotime($thisWeekStart.' +'.$di.' days'));
-                    $isToday = ($dayDate === date('Y-m-d'));
-                    if (!$sched && !$isToday) continue; // hide empty non-today days
+                <?php foreach ($gridTimeSlots as $tIdx => $slotStart):
+                    $slotEnd   = $gridTimeSlots[$tIdx+1] ?? sprintf('%02d:00:00', 17);
+                    $slotLabel = date('g A', strtotime($slotStart));
                 ?>
-                <tr class="<?= $isToday ? 'today-row' : '' ?>">
-                    <td>
-                        <strong><?= $dayName ?></strong>
-                        <?php if ($isToday): ?>
-                            <span style="background:var(--primary);color:#fff;font-size:10px;padding:1px 6px;border-radius:10px;margin-left:4px;">Today</span>
-                        <?php endif; ?>
-                    </td>
-                    <td style="color:var(--text-muted);font-size:12px;"><?= date('M j, Y', strtotime($dayDate)) ?></td>
-                    <?php if ($sched): ?>
-                    <td>
-                        <div style="display:flex;align-items:center;gap:10px;">
-                            <?php if (!empty($sched['profile_picture'])): ?>
-                                <img src="public/uploads/avatars/<?= htmlspecialchars($sched['profile_picture']) ?>"
-                                     class="oic-mini-avatar" alt="">
-                            <?php else: ?>
-                                <div class="oic-mini-initials">
-                                    <?= strtoupper(substr($sched['first_name'],0,1).substr($sched['last_name'],0,1)) ?>
-                                </div>
-                            <?php endif; ?>
-                            <div>
-                                <div style="font-weight:600;"><?= htmlspecialchars($sched['first_name'].' '.$sched['last_name']) ?></div>
-                                <div style="font-size:11px;color:var(--text-muted);"><?= ucfirst($sched['role']) ?></div>
+                <tr>
+                    <td><?= $slotLabel ?></td>
+                    <?php foreach ($gridDays as $di => $d):
+                        $dayDate = date('Y-m-d', strtotime($thisWeekStart.' +'.$di.' days'));
+                        $isToday = ($dayDate === date('Y-m-d'));
+
+                        // Find schedule that covers this slot
+                        $match = null;
+                        foreach ($gridByDay[$d] ?? [] as $sched) {
+                            if ($sched['start_time'] <= $slotStart && $sched['end_time'] > $slotStart) {
+                                $match = $sched; break;
+                            }
+                        }
+                    ?>
+                    <td class="<?= $isToday ? 'today-col' : '' ?>">
+                        <?php if ($match): ?>
+                            <?php
+                            $initials = strtoupper(substr($match['first_name'],0,1).substr($match['last_name'],0,1));
+                            $cstatus  = $match['checkin_status'] ?? null;
+                            $gccClass = match($cstatus) {
+                                'present' => 'gcc-present',
+                                'late'    => 'gcc-late',
+                                'absent'  => 'gcc-absent',
+                                default   => $isToday ? 'gcc-sched' : 'gcc-sched',
+                            };
+                            $statusIcon = match($cstatus) {
+                                'present' => '✓',
+                                'late'    => '⚠',
+                                'absent'  => '✗',
+                                default   => '•',
+                            };
+                            ?>
+                            <div class="grid-cell-card <?= $gccClass ?>" title="<?= htmlspecialchars($match['first_name'].' '.$match['last_name']) ?> (<?= date('g:i A', strtotime($match['start_time'])) ?> – <?= date('g:i A', strtotime($match['end_time'])) ?>)">
+                                <?php if (!empty($match['profile_picture'])): ?>
+                                    <img src="public/uploads/avatars/<?= htmlspecialchars($match['profile_picture']) ?>"
+                                         class="grid-mini-avatar">
+                                <?php else: ?>
+                                    <span class="grid-initials"><?= $initials ?></span>
+                                <?php endif; ?>
+                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">
+                                    <?= $statusIcon ?> <?= htmlspecialchars($match['first_name']) ?>
+                                </span>
                             </div>
-                        </div>
-                    </td>
-                    <td style="font-size:12px;color:var(--text-muted);"><?= htmlspecialchars($sched['student_id']) ?></td>
-                    <td style="font-size:12px;white-space:nowrap;">
-                        <?= date('g:i A', strtotime($sched['start_time'])) ?> – <?= date('g:i A', strtotime($sched['end_time'])) ?>
-                    </td>
-                    <td>
-                        <?php if ($isToday): ?>
-                            <?php if ($sched['checkin_status'] === 'present'): ?>
-                                <span class="checkin-badge cb-present">✓ Present</span>
-                            <?php elseif ($sched['checkin_status'] === 'late'): ?>
-                                <span class="checkin-badge cb-late">⚠ Late</span>
-                            <?php elseif ($sched['checkin_status'] === 'absent'): ?>
-                                <span class="checkin-badge cb-absent">✗ Absent</span>
-                            <?php else: ?>
-                                <span class="checkin-badge cb-pending">– Not yet</span>
-                            <?php endif; ?>
                         <?php else: ?>
-                            <span style="color:var(--text-muted);font-size:12px;">—</span>
+                            <div class="grid-cell-card gcc-none">—</div>
                         <?php endif; ?>
                     </td>
-                    <?php else: ?>
-                    <td colspan="4" style="color:var(--text-muted);font-size:12px;font-style:italic;">No OIC assigned</td>
-                    <?php endif; ?>
+                    <?php endforeach; ?>
                 </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
             </div>
-            <?php endif; ?>
+
+            <!-- Legend -->
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:11px;">
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;background:#dcfce7;border:1px solid #86efac;border-radius:3px;"></span>Present</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;background:#fef9c3;border:1px solid #fcd34d;border-radius:3px;"></span>Late</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;background:#fee2e2;border:1px solid #fca5a5;border-radius:3px;"></span>Absent</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;background:var(--primary-pale);border:1px solid var(--primary);border-radius:3px;"></span>Scheduled</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:3px;"></span>No assignment</span>
+            </div>
         </div>
 
         <?php elseif ($activeTab === 'attendance_board'): ?>
@@ -1054,8 +1073,8 @@ async function submitScheduleUpload() {
     }
 
     btn.disabled = true;
-    btn.textContent = '⏳ Extracting schedule...';
-    showUploadAlert('Uploading and reading your schedule with AI — this may take a few seconds...', 'success');
+    btn.textContent = '⏳ Uploading...';
+    showUploadAlert('Uploading your schedule for officer review...', 'success');
 
     const fd = new FormData();
     fd.append('action',          'upload_schedule');
@@ -1117,7 +1136,7 @@ async function submitScheduleUpload() {
         showUploadAlert('Network error. Please try again.', 'error');
     } finally {
         btn.disabled = false;
-        btn.textContent = '📤 Upload & Extract Schedule';
+        btn.textContent = '📤 Upload Schedule';
     }
 }
 

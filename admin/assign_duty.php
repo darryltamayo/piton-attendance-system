@@ -74,6 +74,8 @@ $loadSummary = $dutyModel->getWeekLoadSummary($weekStart);
 // Admins are excluded from OIC duty assignment
 $allMembers  = array_values(array_filter($userModel->getAllApproved(), fn($u) => $u['role'] !== 'admin'));
 $maxPerWeek  = $dutyModel->getMaxPerWeek();
+$dutyStartTime = $dutyModel->getDutyStartTime();
+$dutyEndTime = $dutyModel->getDutyEndTime();
 $availability = $dutyModel->getAllMemberAvailability();
 $days       = ['Monday','Tuesday','Wednesday','Thursday','Friday']; // Mon-Fri only for OIC
 
@@ -272,11 +274,16 @@ include '../views/header.php';
 
             <!-- ── Auto-Assign ── -->
             <div class="card">
-                <div class="card-header"><h3>⚡ Auto-Assign Week</h3></div>
+                <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <h3 style="margin:0;">⚡ Auto-Assign Week</h3>
+                    <button type="button" onclick="openAutoAssignSettings()" class="btn btn-sm btn-outline dark" style="display:flex;align-items:center;gap:6px;">
+                        ⚙️ Settings
+                    </button>
+                </div>
                 <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">
-                    Automatically fills all unassigned days for this week. Members with the
+                    Automatically fills all unassigned <strong>1-hour time slots</strong> for this week. Members with the
                     <strong>fewest recent duties</strong> (past 4 weeks) are picked first.
-                    Already-assigned days are skipped.
+                    Already-assigned slots are skipped.
                 </p>
 
                 <?php
@@ -285,17 +292,21 @@ include '../views/header.php';
 
                 <?php if (empty($preview)): ?>
                     <div class="alert alert-success" style="margin-bottom:16px;">
-                        ✅ All days this week are already assigned.
+                        ✅ All time slots this week are already assigned.
                     </div>
                 <?php else: ?>
                     <!-- Suggested assignments table -->
                     <div style="margin-bottom:16px;">
                         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted);margin-bottom:8px;">
-                            <?= count($preview) ?> unassigned day(s) — will be assigned to:
+                            <?= count($preview) ?> unassigned slot(s) — will be assigned to:
                         </div>
-                        <?php foreach ($preview as $day => $sug): ?>
+                        <?php foreach ($preview as $key => $sug): 
+                            $parts = explode('_', $key);
+                            $day = $parts[0];
+                            $timeDisplay = date('g:i A', strtotime($sug['start_time'])) . ' - ' . date('g:i A', strtotime($sug['end_time']));
+                        ?>
                         <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">
-                            <span style="font-weight:700;color:var(--primary);min-width:85px;"><?= $day ?></span>
+                            <span style="font-weight:700;color:var(--primary);min-width:140px;"><?= $day ?> <?= $timeDisplay ?></span>
                             <span style="flex:1;"><?= htmlspecialchars($sug['name']) ?></span>
                             <span style="color:var(--text-muted);font-size:11px;white-space:nowrap;">
                                 <?= $sug['duty_count'] ?> recent <?= $sug['duty_count'] === 1 ? 'duty' : 'duties' ?>
@@ -314,19 +325,19 @@ include '../views/header.php';
                         <input type="hidden" name="auto_assign" value="1">
                         <div class="form-row">
                             <div class="form-group">
-                                <label>Duty Start Time</label>
-                                <input type="time" name="auto_start" value="08:00">
+                                <label>Duty Start Time (slots begin here)</label>
+                                <input type="time" name="auto_start" value="<?= $dutyStartTime ?>">
                             </div>
                             <div class="form-group">
-                                <label>Duty End Time</label>
-                                <input type="time" name="auto_end" value="17:00">
+                                <label>Duty End Time (slots end here)</label>
+                                <input type="time" name="auto_end" value="<?= $dutyEndTime ?>">
                             </div>
                         </div>
                         <button type="submit" class="btn btn-primary btn-full" style="margin-top:4px;">
                             ⚡ Auto-Assign <?= count($preview) ?> Slot(s) Now
                         </button>
                         <p style="font-size:11px;color:var(--text-muted);margin-top:8px;text-align:center;">
-                            Clicking this will immediately assign the members listed above.
+                            Each member will be assigned 1-hour slots. Clicking this will immediately assign the members listed above.
                         </p>
                     </form>
                 <?php endif; ?>
@@ -363,8 +374,134 @@ include '../views/header.php';
 
     </main>
 </div>
+
+<!-- Auto-Assign Settings Modal -->
+<div id="autoAssignSettingsModal" class="modal-overlay" style="display:none;">
+    <div class="modal-content" style="max-width:700px;">
+        <div class="modal-header">
+            <h3 style="margin:0;">⚙️ Auto-Assign Settings</h3>
+            <button onclick="closeAutoAssignSettings()" class="modal-close">✕</button>
+        </div>
+        <form method="POST" action="oic_schedule.php" class="settings-form">
+            <input type="hidden" name="update_settings" value="1">
+            
+            <h4 style="margin:0 0 12px 0;font-size:14px;color:var(--primary);">Auto-Assign Limits</h4>
+            <div class="settings-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px;">
+                <div class="form-group">
+                    <label>Max Assignments / Week</label>
+                    <input type="number" name="oic_max_per_week" min="1" max="10" value="<?= $maxPerWeek ?>" required>
+                    <small style="color:var(--text-muted);">Total times per week.</small>
+                </div>
+                <div class="form-group">
+                    <label>Max Times / Day</label>
+                    <input type="number" name="oic_max_times_per_day" min="1" max="5" value="<?= $dutyModel->getMaxTimesPerDay() ?>" required>
+                    <small style="color:var(--text-muted);">Separate assignments per day.</small>
+                </div>
+                <div class="form-group">
+                    <label>Max Hours / Day</label>
+                    <input type="number" name="oic_max_hours_per_day" min="1" max="8" value="<?= $dutyModel->getMaxHoursPerDay() ?>" required>
+                    <small style="color:var(--text-muted);">Total hours per day.</small>
+                </div>
+            </div>
+
+            <h4 style="margin:0 0 12px 0;font-size:14px;color:var(--primary);">Attendance Rules</h4>
+            <div class="settings-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+                <div class="form-group">
+                    <label>Grace Period (minutes)</label>
+                    <input type="number" name="oic_grace_minutes" min="0" max="60" value="<?= $dutyModel->getGraceMinutes() ?>" required>
+                    <small style="color:var(--text-muted);">Check-in window for Present.</small>
+                </div>
+                <div class="form-group">
+                    <label>Absent Window (minutes)</label>
+                    <input type="number" name="oic_absent_window" min="1" max="120" value="<?= $dutyModel->getAbsentWindow() ?>" required>
+                    <small style="color:var(--text-muted);">Auto-mark Absent after this.</small>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" onclick="closeAutoAssignSettings()" class="btn btn-outline dark">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Settings</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+/* Modal styles */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 20px;
+}
+
+.modal-content {
+    background: white;
+    border-radius: var(--radius);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    max-height: 90vh;
+    overflow-y: auto;
+    width: 100%;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: var(--text-muted);
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.modal-close:hover {
+    background: var(--border);
+    color: var(--text);
+}
+
+.modal-content .settings-form {
+    padding: 24px;
+}
+
+@media(max-width:700px) {
+    .modal-content .settings-row {
+        grid-template-columns: 1fr !important;
+    }
+}
+</style>
+
 <?php include '../views/footer.php'; ?>
 <script>
+// Convert 24-hour time to 12-hour format
+function formatTime12(time24) {
+    const [h, m] = time24.split(':');
+    const hour = parseInt(h);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${m} ${ampm}`;
+}
+
 // Build availability map for JS hint
 const availMap = <?php
     $jsMap = [];
@@ -386,10 +523,34 @@ document.querySelector('select[name="user_id"]')?.addEventListener('change', fun
         return;
     }
     const lines = avail.map(a => {
-        const s = a.start.slice(0,5), e = a.end.slice(0,5);
+        const s = formatTime12(a.start.slice(0,5));
+        const e = formatTime12(a.end.slice(0,5));
         return `<strong>${a.day}</strong>: ${s} – ${e}`;
     }).join('&nbsp;&nbsp;|&nbsp;&nbsp;');
     hint.innerHTML = '✓ Member availability this week: ' + lines;
     hint.style.display = 'block';
+});
+
+// Modal functions
+function openAutoAssignSettings() {
+    document.getElementById('autoAssignSettingsModal').style.display = 'flex';
+}
+
+function closeAutoAssignSettings() {
+    document.getElementById('autoAssignSettingsModal').style.display = 'none';
+}
+
+// Close modal when clicking outside
+document.getElementById('autoAssignSettingsModal')?.addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeAutoAssignSettings();
+    }
+});
+
+// Close modal on Escape key
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        closeAutoAssignSettings();
+    }
 });
 </script>

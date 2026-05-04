@@ -15,9 +15,13 @@ $error     = '';
 
 // Update system settings (admin only)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_settings']) && $role === 'admin') {
-    $dutyModel->updateSetting('oic_max_per_week',  (string)(int)$_POST['oic_max_per_week'],  $_SESSION['user']['id']);
-    $dutyModel->updateSetting('oic_grace_minutes', (string)(int)$_POST['oic_grace_minutes'], $_SESSION['user']['id']);
-    $dutyModel->updateSetting('oic_absent_window', (string)(int)$_POST['oic_absent_window'], $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_max_per_week',       (string)(int)$_POST['oic_max_per_week'],       $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_max_times_per_day',  (string)(int)$_POST['oic_max_times_per_day'],  $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_max_hours_per_day',  (string)(int)$_POST['oic_max_hours_per_day'],  $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_duty_start_time',    $_POST['oic_duty_start_time'],                 $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_duty_end_time',      $_POST['oic_duty_end_time'],                   $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_grace_minutes',      (string)(int)$_POST['oic_grace_minutes'],      $_SESSION['user']['id']);
+    $dutyModel->updateSetting('oic_absent_window',      (string)(int)$_POST['oic_absent_window'],      $_SESSION['user']['id']);
     $message = 'Settings updated.';
 }
 
@@ -43,6 +47,10 @@ $loadSummary = $dutyModel->getWeekLoadSummary($weekStart);
 $allMembers  = array_filter($userModel->getAllApproved(), fn($u) => $u['role'] !== 'admin');
 $availability= $dutyModel->getAllMemberAvailability();
 $maxPerWeek  = $dutyModel->getMaxPerWeek();
+$maxTimesPerDay = $dutyModel->getMaxTimesPerDay();
+$maxHoursPerDay = $dutyModel->getMaxHoursPerDay();
+$dutyStartTime = $dutyModel->getDutyStartTime();
+$dutyEndTime = $dutyModel->getDutyEndTime();
 $grace       = $dutyModel->getGraceMinutes();
 $absentWin   = $dutyModel->getAbsentWindow();
 
@@ -253,34 +261,6 @@ include '../views/header.php';
             </table>
             </div>
         </div>
-
-        <?php if ($role === 'admin'): ?>
-        <!-- Admin Settings -->
-        <div class="card">
-            <div class="card-header"><h3>⚙️ OIC System Settings</h3></div>
-            <form method="POST" class="settings-form">
-                <input type="hidden" name="update_settings" value="1">
-                <div class="settings-row">
-                    <div class="form-group">
-                        <label>Max OIC Assignments / Week</label>
-                        <input type="number" name="oic_max_per_week" min="1" max="7" value="<?= $maxPerWeek ?>" required>
-                        <small style="color:var(--text-muted);">How many times one member can be OIC in a week.</small>
-                    </div>
-                    <div class="form-group">
-                        <label>Grace Period (minutes)</label>
-                        <input type="number" name="oic_grace_minutes" min="0" max="60" value="<?= $grace ?>" required>
-                        <small style="color:var(--text-muted);">Check-in within this window counts as Present.</small>
-                    </div>
-                    <div class="form-group">
-                        <label>Absent Window (minutes)</label>
-                        <input type="number" name="oic_absent_window" min="1" max="120" value="<?= $absentWin ?>" required>
-                        <small style="color:var(--text-muted);">After this many minutes past start time, auto-mark Absent.</small>
-                    </div>
-                </div>
-                <button type="submit" class="btn btn-primary">Save Settings</button>
-            </form>
-        </div>
-        <?php endif; ?>
 
     </main>
 </div>

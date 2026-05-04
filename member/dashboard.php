@@ -72,6 +72,7 @@ $baseUrl   = '../';
             <div class="card">
                 <div class="card-header"><h3>Quick Links</h3></div>
                 <div class="quick-links">
+                    <a href="my_availability.php" class="quick-link">📅 Set My Availability</a>
                     <a href="attendance_history.php" class="quick-link">📋 View Attendance History</a>
                     <a href="fine_history.php" class="quick-link">💰 View My Fines</a>
                     <a href="update_profile.php" class="quick-link">✏️ Request Profile Update</a>

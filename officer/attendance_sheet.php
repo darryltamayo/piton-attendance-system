@@ -58,6 +58,37 @@ $page   = max(1, (int)($_GET['page'] ?? 1));
 $limit  = 20;
 $offset = ($page - 1) * $limit;
 
+// ── CSV Download ─────────────────────────────────────────────────────────────
+if (isset($_GET['download']) && $_GET['download'] === 'csv') {
+    $allRecords = $attendanceModel->getPaginatedFiltered($filters, 0, 999999); // Get all matching records
+    
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="attendance_sheet_' . date('Y-m-d_His') . '.csv"');
+    
+    $output = fopen('php://output', 'w');
+    
+    // CSV Headers
+    fputcsv($output, ['Date', 'Event', 'Student ID', 'Name', 'Year & Section', 'Check-in Time', 'Status', 'Fine Amount', 'Fine Status']);
+    
+    // CSV Data
+    foreach ($allRecords as $r) {
+        fputcsv($output, [
+            date('M d, Y', strtotime($r['event_date'])),
+            $r['event_title'],
+            $r['student_id'],
+            $r['first_name'] . ' ' . $r['last_name'],
+            $r['year_level'] . ' - ' . $r['section'],
+            $r['check_in_time'] ? date('g:i A', strtotime($r['check_in_time'])) : '—',
+            ucfirst($r['status']),
+            isset($r['fine_amount']) && $r['fine_amount'] > 0 ? '₱' . number_format($r['fine_amount'], 2) : '—',
+            isset($r['fine_status']) ? ucfirst($r['fine_status']) : '—'
+        ]);
+    }
+    
+    fclose($output);
+    exit;
+}
+
 $records = $attendanceModel->getPaginatedFiltered($filters, $offset, $limit);
 $total   = $attendanceModel->countFiltered($filters);
 $pages   = (int)ceil($total / $limit);
@@ -82,7 +113,10 @@ $baseUrl = '../';
     <main class="main-content">
         <div class="page-header">
             <h1>Attendance Sheet</h1>
-            <a href="print_attendance.php?<?= http_build_query($filters) ?>" class="btn btn-outline" target="_blank">🖨️ Print View</a>
+            <div style="display:flex;gap:8px;">
+                <a href="print_attendance.php?<?= http_build_query($filters) ?>" class="btn btn-print-view" target="_blank">🖨️ Print View</a>
+                <a href="?<?= http_build_query(array_merge($filters, ['download' => 'csv'])) ?>" class="btn btn-success">📥 Download CSV</a>
+            </div>
         </div>
         <?php if ($message): ?><div class="alert alert-success"><?= htmlspecialchars($message) ?></div><?php endif; ?>
 

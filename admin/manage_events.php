@@ -77,8 +77,8 @@ $baseUrl   = '../';
                         </td>
                         <td><?= htmlspecialchars($ev['first_name'] . ' ' . $ev['last_name']) ?></td>
                         <td class="action-cell">
-                            <a href="attendance_sheet.php?event_id=<?= $ev['id'] ?>" class="btn btn-sm btn-outline dark">📋 Attendance</a>
-                            <a href="print_attendance.php?event_id=<?= $ev['id'] ?>" class="btn btn-sm btn-outline dark" target="_blank">🖨️ Print</a>
+                            <a href="attendance_sheet.php?event_id=<?= $ev['id'] ?>" class="btn btn-sm btn-attendance">📋 Attendance</a>
+                            <a href="print_attendance.php?event_id=<?= $ev['id'] ?>" class="btn btn-sm btn-print" target="_blank">🖨️ Print</a>
                             <form method="POST" style="display:inline;">
                                 <input type="hidden" name="delete_id" value="<?= $ev['id'] ?>">
                                 <button class="btn btn-sm btn-danger" onclick="return confirm('Delete this event and all its attendance records?')">🗑️</button>

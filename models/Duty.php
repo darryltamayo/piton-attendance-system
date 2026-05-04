@@ -20,6 +20,22 @@ class Duty {
         return (int)$this->getSetting('oic_max_per_week', 2);
     }
 
+    public function getMaxTimesPerDay(): int {
+        return (int)$this->getSetting('oic_max_times_per_day', 1);
+    }
+
+    public function getMaxHoursPerDay(): int {
+        return (int)$this->getSetting('oic_max_hours_per_day', 1);
+    }
+
+    public function getDutyStartTime(): string {
+        return $this->getSetting('oic_duty_start_time', '08:00');
+    }
+
+    public function getDutyEndTime(): string {
+        return $this->getSetting('oic_duty_end_time', '17:00');
+    }
+
     public function getGraceMinutes(): int {
         return (int)$this->getSetting('oic_grace_minutes', 10);
     }
@@ -176,8 +192,16 @@ class Duty {
     public function autoSuggest(string $weekStart, array $allMembers, string $startTime='08:00:00', string $endTime='17:00:00'): array {
         $days       = ['Monday','Tuesday','Wednesday','Thursday','Friday']; // OIC Mon-Fri only
         $assigned   = $this->getWeekSchedule($weekStart);
-        $assignedDays = array_column($assigned, 'day_of_week');
         $maxPerWeek = $this->getMaxPerWeek();
+        $maxTimesPerDay = $this->getMaxTimesPerDay();
+        $maxHoursPerDay = $this->getMaxHoursPerDay();
+
+        // Build map of already assigned slots: day => [time_slots]
+        $assignedSlots = [];
+        foreach ($assigned as $a) {
+            $key = $a['day_of_week'] . '|' . $a['start_time'] . '-' . $a['end_time'];
+            $assignedSlots[$key] = true;
+        }
 
         // Duty load per member this week
         $weekLoad = $this->db->prepare("SELECT user_id, COUNT(*) as cnt FROM duty_schedule WHERE week_start=? GROUP BY user_id");
@@ -197,83 +221,134 @@ class Duty {
         // Availability
         $availability = $this->getAllMemberAvailability();
 
+        // Generate 1-hour time slots from startTime to endTime
+        $timeSlots = [];
+        $start = new DateTime($startTime);
+        $end = new DateTime($endTime);
+        while ($start < $end) {
+            $slotStart = $start->format('H:i:s');
+            $start->modify('+1 hour');
+            $slotEnd = $start->format('H:i:s');
+            if ($slotEnd <= $endTime) {
+                $timeSlots[] = ['start' => $slotStart, 'end' => $slotEnd];
+            }
+        }
+
         $suggestions  = [];
         $usedThisWeek = []; // track how many times used this suggestion run
+        $usedTimesPerDay = []; // track times (assignments) per user per day: [user_id][day] => count
+        $usedHoursPerDay = []; // track hours per user per day: [user_id][day] => hours
 
+        // For each day and each 1-hour slot
         foreach ($days as $day) {
-            if (in_array($day, $assignedDays)) continue;
+            foreach ($timeSlots as $slot) {
+                $slotKey = $day . '|' . $slot['start'] . '-' . $slot['end'];
+                
+                // Skip if this slot is already assigned
+                if (isset($assignedSlots[$slotKey])) continue;
 
-            $candidates = [];
-            foreach ($allMembers as $member) {
-                $uid = $member['id'];
+                $candidates = [];
+                foreach ($allMembers as $member) {
+                    $uid = $member['id'];
 
-                // Skip admins
-                if ($member['role'] === 'admin') continue;
+                    // Skip admins
+                    if ($member['role'] === 'admin') continue;
 
-                // Skip if at weekly max
-                $currentLoad = ($loads[$uid] ?? 0) + ($usedThisWeek[$uid] ?? 0);
-                if ($currentLoad >= $maxPerWeek) continue;
+                    // Skip if at weekly max
+                    $currentLoad = ($loads[$uid] ?? 0) + ($usedThisWeek[$uid] ?? 0);
+                    if ($currentLoad >= $maxPerWeek) continue;
 
-                // Skip if already assigned this day this week
-                $dayChk = $this->db->prepare("SELECT id FROM duty_schedule WHERE user_id=? AND day_of_week=? AND week_start=?");
-                $dayChk->execute([$uid, $day, $weekStart]);
-                if ($dayChk->fetch()) continue;
+                    // Check max times per day limit (number of separate assignments)
+                    $timesToday = $usedTimesPerDay[$uid][$day] ?? 0;
+                    if ($timesToday >= $maxTimesPerDay) continue;
 
-                // Get availability for this day
-                $daySlots        = $availability[$uid]['days'][$day] ?? [];
-                $hasAvailability = !empty($daySlots);
-                $availStart      = $hasAvailability ? $daySlots[0]['start_time'] : $startTime;
-                $availEnd        = $hasAvailability ? $daySlots[0]['end_time']   : $endTime;
+                    // Check max hours per day limit (total hours)
+                    $hoursToday = $usedHoursPerDay[$uid][$day] ?? 0;
+                    if ($hoursToday >= $maxHoursPerDay) continue;
 
-                // Check no consecutive slot conflict with existing assignments this week
-                $consecutive = false;
-                $existingSlots = $this->db->prepare("SELECT start_time, end_time, day_of_week FROM duty_schedule WHERE user_id=? AND week_start=?");
-                $existingSlots->execute([$uid, $weekStart]);
-                foreach ($existingSlots->fetchAll() as $es) {
-                    if ($es['day_of_week'] !== $day) continue;
-                    if ($es['end_time'] === $availStart || $es['start_time'] === $availEnd) {
-                        $consecutive = true; break;
+                    // REQUIRED: User must have availability set
+                    $daySlots = $availability[$uid]['days'][$day] ?? [];
+                    $hasAvailability = !empty($daySlots);
+                    
+                    // Skip if no availability set - user must upload/set their free time
+                    if (!$hasAvailability) continue;
+
+                    // Check if user is available during this time slot
+                    $isAvailable = false;
+                    foreach ($daySlots as $availSlot) {
+                        // Check if the 1-hour slot falls within user's availability
+                        if ($slot['start'] >= $availSlot['start_time'] && $slot['end'] <= $availSlot['end_time']) {
+                            $isAvailable = true;
+                            break;
+                        }
                     }
+
+                    // Skip if not available during this specific time
+                    if (!$isAvailable) continue;
+
+                    // Check if already assigned to this day/time this week
+                    $conflictChk = $this->db->prepare(
+                        "SELECT id FROM duty_schedule 
+                         WHERE user_id=? AND day_of_week=? AND week_start=? 
+                         AND start_time=? AND end_time=?"
+                    );
+                    $conflictChk->execute([$uid, $day, $weekStart, $slot['start'], $slot['end']]);
+                    if ($conflictChk->fetch()) continue;
+
+                    $candidates[] = [
+                        'user_id'         => $uid,
+                        'name'            => $member['first_name'].' '.$member['last_name'],
+                        'student_id'      => $member['student_id'],
+                        'role'            => $member['role'],
+                        'duty_count'      => $pastLoads[$uid] ?? 0,
+                        'week_count'      => $currentLoad,
+                        'has_availability'=> $hasAvailability,
+                        'start_time'      => $slot['start'],
+                        'end_time'        => $slot['end'],
+                        'last_name'       => $member['last_name'],
+                    ];
                 }
-                if ($consecutive) continue;
 
-                $candidates[] = [
-                    'user_id'         => $uid,
-                    'name'            => $member['first_name'].' '.$member['last_name'],
-                    'student_id'      => $member['student_id'],
-                    'role'            => $member['role'],
-                    'duty_count'      => $pastLoads[$uid] ?? 0,
-                    'week_count'      => $currentLoad,
-                    'has_availability'=> $hasAvailability,
-                    'start_time'      => $availStart,
-                    'end_time'        => $availEnd,
-                    'last_name'       => $member['last_name'],
-                ];
+                if (empty($candidates)) continue;
+
+                // Sort: available first → fewest this week → fewest past 4 weeks → alphabetical
+                usort($candidates, function($a,$b) {
+                    if ($a['has_availability'] !== $b['has_availability'])
+                        return $b['has_availability'] <=> $a['has_availability'];
+                    if ($a['week_count'] !== $b['week_count'])
+                        return $a['week_count'] <=> $b['week_count'];
+                    if ($a['duty_count'] !== $b['duty_count'])
+                        return $a['duty_count'] <=> $b['duty_count'];
+                    return strcmp($a['last_name'], $b['last_name']);
+                });
+
+                $pick = $candidates[0];
+                $suggestions[$day . '_' . $slot['start']] = $pick;
+                $usedThisWeek[$pick['user_id']] = ($usedThisWeek[$pick['user_id']] ?? 0) + 1;
+                
+                // Track times per day (number of assignments)
+                if (!isset($usedTimesPerDay[$pick['user_id']])) {
+                    $usedTimesPerDay[$pick['user_id']] = [];
+                }
+                $usedTimesPerDay[$pick['user_id']][$day] = ($usedTimesPerDay[$pick['user_id']][$day] ?? 0) + 1;
+                
+                // Track hours per day (1 hour per slot)
+                if (!isset($usedHoursPerDay[$pick['user_id']])) {
+                    $usedHoursPerDay[$pick['user_id']] = [];
+                }
+                $usedHoursPerDay[$pick['user_id']][$day] = ($usedHoursPerDay[$pick['user_id']][$day] ?? 0) + 1;
             }
-
-            if (empty($candidates)) continue;
-
-            // Sort: available first → fewest this week → fewest past 4 weeks → alphabetical
-            usort($candidates, function($a,$b) {
-                if ($a['has_availability'] !== $b['has_availability'])
-                    return $b['has_availability'] <=> $a['has_availability'];
-                if ($a['week_count'] !== $b['week_count'])
-                    return $a['week_count'] <=> $b['week_count'];
-                if ($a['duty_count'] !== $b['duty_count'])
-                    return $a['duty_count'] <=> $b['duty_count'];
-                return strcmp($a['last_name'], $b['last_name']);
-            });
-
-            $pick = $candidates[0];
-            $suggestions[$day] = $pick;
-            $usedThisWeek[$pick['user_id']] = ($usedThisWeek[$pick['user_id']] ?? 0) + 1;
         }
         return $suggestions;
     }
 
     public function bulkAssign(array $suggestions, string $weekStart, int $createdBy): array {
         $assigned = 0; $skipped = 0; $errors = [];
-        foreach ($suggestions as $day => $s) {
+        foreach ($suggestions as $key => $s) {
+            // Extract day from key (format: "Monday_08:00:00")
+            $parts = explode('_', $key);
+            $day = $parts[0];
+            
             $r = $this->assign([
                 'user_id'     => $s['user_id'],
                 'day_of_week' => $day,
@@ -284,7 +359,7 @@ class Duty {
                 'created_by'  => $createdBy,
             ]);
             if ($r['success']) { $assigned++; }
-            else { $skipped++; $errors[] = "$day: ".$r['message']; }
+            else { $skipped++; $errors[] = "$day {$s['start_time']}-{$s['end_time']}: ".$r['message']; }
         }
         return ['assigned'=>$assigned,'skipped'=>$skipped,'errors'=>$errors];
     }

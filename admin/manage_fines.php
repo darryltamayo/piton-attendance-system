@@ -31,6 +31,37 @@ $page   = max(1, (int)($_GET['page'] ?? 1));
 $limit  = 25;
 $offset = ($page - 1) * $limit;
 
+// ── CSV Download ─────────────────────────────────────────────────────────────
+if (isset($_GET['download']) && $_GET['download'] === 'csv') {
+    $allFines = $fineModel->getFilteredFines($filters, 0, 999999); // Get all matching records
+    
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="fines_report_' . date('Y-m-d_His') . '.csv"');
+    
+    $output = fopen('php://output', 'w');
+    
+    // CSV Headers
+    fputcsv($output, ['Date Issued', 'Student ID', 'Name', 'Year & Section', 'Fine Type', 'Reason', 'Amount', 'Status', 'Paid Date']);
+    
+    // CSV Data
+    foreach ($allFines as $f) {
+        fputcsv($output, [
+            date('M d, Y', strtotime($f['created_at'])),
+            $f['student_id'],
+            $f['first_name'] . ' ' . $f['last_name'],
+            $f['year_level'] . ' - ' . $f['section'],
+            ucfirst(str_replace('_', ' ', $f['fine_type'])),
+            $f['reason'],
+            '₱' . number_format($f['amount'], 2),
+            ucfirst($f['status']),
+            $f['paid_at'] ? date('M d, Y', strtotime($f['paid_at'])) : '—'
+        ]);
+    }
+    
+    fclose($output);
+    exit;
+}
+
 $fines   = $fineModel->getFilteredFines($filters, $offset, $limit);
 $total   = $fineModel->countFilteredFines($filters);
 $pages   = max(1, (int)ceil($total / $limit));
@@ -50,7 +81,10 @@ include '../views/header.php';
 
         <div class="page-header">
             <h1>Manage Fines</h1>
-            <p><?= number_format($total) ?> record(s) · ₱<?= number_format($summary['total_amount'] ?? 0, 2) ?> total</p>
+            <div style="display:flex;align-items:center;gap:12px;">
+                <p style="margin:0;"><?= number_format($total) ?> record(s) · ₱<?= number_format($summary['total_amount'] ?? 0, 2) ?> total</p>
+                <a href="?<?= http_build_query(array_merge($_GET, ['download' => 'csv'])) ?>" class="btn btn-success btn-sm">📥 Download CSV</a>
+            </div>
         </div>
 
         <?php if ($message): ?>
