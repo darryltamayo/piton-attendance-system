@@ -115,6 +115,8 @@ if ($loggedInUser) {
         </div>
         <?php endif; ?>
 
+                <!-- Hello -->
+
         <!-- Tabs -->
         <div class="tab-nav">
             <a href="?tab=meeting" class="tab-btn <?= $activeTab === 'meeting' ? 'active' : '' ?>">📅 Meeting Attendance</a>
