@@ -255,7 +255,7 @@ document.getElementById('updateForm')?.addEventListener('submit', async e => {
         if (el && el.value.trim() !== String(original[k]).trim()) { changed = true; break; }
     }
     if (!changed) {
-        showAlert('No changes detected. Please modify at least one field before submitting.', 'error');
+        showToast('No changes detected. Please modify at least one field before submitting.', 'error');
         return;
     }
 
@@ -269,12 +269,12 @@ document.getElementById('updateForm')?.addEventListener('submit', async e => {
     try {
         const res  = await fetch('../controllers/user_controller.php', { method: 'POST', body: fd });
         const data = await res.json();
-        showAlert(data.message, data.success ? 'success' : 'error');
+        showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) {
             setTimeout(() => location.reload(), 1800);
         }
     } catch (err) {
-        showAlert('Network error. Please try again.', 'error');
+        showToast('Network error. Please try again.', 'error');
     } finally {
         btn.disabled = false;
         btn.textContent = 'Submit for Approval';
@@ -328,9 +328,8 @@ function calcAge(dob, targetId) {
     if (el) el.value = age >= 0 ? age : '';
 }
 
-function showAlert(msg, type) {
-    const el = document.getElementById('formAlert');
-    if (!el) return;
+// Remove old showAlert function - now using toast
+
     el.style.display = 'block';
     el.className = 'alert alert-' + type;
     el.textContent = msg;

@@ -417,13 +417,13 @@ async function saveAvailability() {
     try {
         const res = await fetch('../controllers/schedule_upload_controller.php', {method:'POST', body:fd});
         const data = await res.json();
-        alert(data.message);
+        showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) {
             closeManualEntry();
             location.reload();
         }
     } catch (error) {
-        alert('Error: ' + error.message);
+        showToast('Error: ' + error.message, 'error');
     }
 }
 
@@ -435,7 +435,7 @@ async function approveSchedule(uploadId, btn) {
     fd.append('upload_id', uploadId);
     const res  = await fetch('../controllers/schedule_upload_controller.php', {method:'POST', body:fd});
     const data = await res.json();
-    alert(data.message);
+    showToast(data.message, data.success ? 'success' : 'error');
     if (data.success) location.reload();
     else { btn.disabled = false; btn.textContent = '✅ Approve'; }
 }
@@ -450,6 +450,6 @@ async function rejectSchedule(uploadId, btn) {
     const res  = await fetch('../controllers/schedule_upload_controller.php', {method:'POST', body:fd});
     const data = await res.json();
     if (data.success) location.reload();
-    else { alert(data.message); btn.disabled = false; btn.textContent = '❌ Reject'; }
+    else { showToast(data.message, 'error'); btn.disabled = false; btn.textContent = '❌ Reject'; }
 }
 </script>

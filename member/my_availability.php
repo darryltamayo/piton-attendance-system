@@ -421,7 +421,7 @@ function handleDrop(e) {
 function submitScheduleUpload() {
     const fileInput = document.getElementById('scheduleFile');
     if (!fileInput.files || !fileInput.files[0]) {
-        showUploadAlert('Please select an image first.', false);
+        showToast('Please select an image first.', 'error');
         return;
     }
     
@@ -439,7 +439,7 @@ function submitScheduleUpload() {
     })
     .then(r => r.json())
     .then(data => {
-        showUploadAlert(data.message, data.success);
+        showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) {
             clearScheduleImage();
             // Refresh history tab
@@ -447,7 +447,7 @@ function submitScheduleUpload() {
         }
     })
     .catch(err => {
-        showUploadAlert('Error: ' + err.message, false);
+        showToast('Error: ' + err.message, 'error');
     })
     .finally(() => {
         btn.disabled = false;
@@ -455,9 +455,8 @@ function submitScheduleUpload() {
     });
 }
 
-function showUploadAlert(message, success) {
-    const alert = document.getElementById('uploadAlert');
-    alert.style.display = 'block';
+// Remove old showUploadAlert function - now using toast
+
     alert.className = 'alert ' + (success ? 'alert-success' : 'alert-error');
     alert.textContent = message;
     window.scrollTo({top: 0, behavior: 'smooth'});

@@ -30,9 +30,10 @@ class Attendance {
             $existChk->execute([$eventId, $userId]);
             if ($existChk->fetch()) return ['success' => false, 'message' => 'Already checked in for this event.'];
 
-            // Determine status: late if checked in after start_time
-            $now    = date('H:i:s');
-            $status = ($now > $ev['start_time']) ? 'late' : 'present';
+            // Determine status: late if checked in after late_threshold_time
+            $lateThresholdTimestamp = strtotime($ev['event_date'] . ' ' . $ev['late_threshold_time']);
+            $now = time();
+            $status = ($now > $lateThresholdTimestamp) ? 'late' : 'present';
 
             $stmt = $this->db->prepare(
                 "INSERT INTO event_attendance (event_id, user_id, check_in_time, status, fine_generated)
@@ -400,108 +401,13 @@ class Attendance {
      * Auto-mark absent for all approved non-admin members who did not check in
      * to events that started more than $windowMinutes ago today.
      * Also generates fines immediately.
+     * 
+     * DISABLED: This function now does nothing to prevent auto-marking users as absent.
+     * Users will only be marked absent if manually done by officers/admins.
      */
     public function autoMarkEventAbsent(int $windowMinutes = 30): int {
-        $today  = date('Y-m-d');
-        $now    = date('H:i:s');
-        $marked = 0;
-
-        // Get all past events + today's events whose window has passed
-        // Past dates always qualify; today only after start_time + window
-        $events = $this->db->prepare(
-            "SELECT id, start_time, late_threshold_time, event_date FROM events
-             WHERE (event_date < ? OR (event_date = ? AND ADDTIME(start_time, SEC_TO_TIME(? * 60)) <= ?))"
-        );
-        $events->execute([$today, $today, $windowMinutes, $now]);
-
-        require_once __DIR__ . '/Fine.php';
-
-        foreach ($events->fetchAll() as $event) {
-            // Quick check: does any active approved non-admin user lack a record?
-            // If zero missing users, skip this event entirely (already fully processed)
-            $quickCheck = null;
-            try {
-                $quickCheck = $this->db->prepare(
-                    "SELECT COUNT(*) FROM users u
-                     WHERE u.status='approved' AND u.role != 'admin'
-                       AND (u.member_status IS NULL OR u.member_status = 'active')
-                       AND u.id NOT IN (
-                           SELECT ea.user_id FROM event_attendance ea WHERE ea.event_id=?
-                       )"
-                );
-                $quickCheck->execute([$event['id']]);
-            } catch (PDOException $ex) {
-                if (strpos($ex->getMessage(), 'member_status') !== false) {
-                    $quickCheck = $this->db->prepare(
-                        "SELECT COUNT(*) FROM users u
-                         WHERE u.status='approved' AND u.role != 'admin'
-                           AND u.id NOT IN (
-                               SELECT ea.user_id FROM event_attendance ea WHERE ea.event_id=?
-                           )"
-                    );
-                    $quickCheck->execute([$event['id']]);
-                } else { continue; }
-            }
-            if ($quickCheck && (int)$quickCheck->fetchColumn() === 0) continue;
-
-            // All approved non-admin members not yet recorded for this event
-            $missing = $this->db->prepare(
-                "SELECT u.id FROM users u
-                 WHERE u.status='approved' AND u.role != 'admin'
-                   AND (u.member_status IS NULL OR u.member_status = 'active')
-                   AND u.id NOT IN (
-                       SELECT ea.user_id FROM event_attendance ea WHERE ea.event_id=?
-                   )"
-            );
-            try {
-                $missing->execute([$event['id']]);
-            } catch (PDOException $e) {
-                if (strpos($e->getMessage(), 'member_status') !== false) {
-                    $missing = $this->db->prepare(
-                        "SELECT u.id FROM users u
-                         WHERE u.status='approved' AND u.role != 'admin'
-                           AND u.id NOT IN (
-                               SELECT ea.user_id FROM event_attendance ea WHERE ea.event_id=?
-                           )"
-                    );
-                    $missing->execute([$event['id']]);
-                } else { throw $e; }
-            }
-
-            foreach ($missing->fetchAll() as $m) {
-                try {
-                    // Check first — reliable ID retrieval (ON DUPLICATE KEY lastInsertId unreliable)
-                    $chk = $this->db->prepare(
-                        "SELECT id, fine_generated FROM event_attendance WHERE event_id=? AND user_id=?"
-                    );
-                    $chk->execute([$event['id'], $m['id']]);
-                    $existing = $chk->fetch();
-
-                    if ($existing) {
-                        $eaId = (int)$existing['id'];
-                        // Already exists — generate fine if not done
-                        if (!$existing['fine_generated'] && $eaId) {
-                            (new Fine())->generate($m['id'], $eaId, 'event_absent');
-                        }
-                    } else {
-                        $ins = $this->db->prepare(
-                            "INSERT INTO event_attendance (event_id, user_id, status, fine_generated)
-                             VALUES (?, ?, 'absent', 0)"
-                        );
-                        $ins->execute([$event['id'], $m['id']]);
-                        $eaId = (int)$this->db->lastInsertId();
-
-                        if ($eaId) {
-                            (new Fine())->generate($m['id'], $eaId, 'event_absent');
-                            $marked++;
-                        }
-                    }
-                } catch (Throwable $e) {
-                    error_log('autoMarkEventAbsent error user=' . $m['id'] . ': ' . $e->getMessage());
-                }
-            }
-        }
-        return $marked;
+        // Function disabled - no longer auto-marks users as absent
+        return 0;
     }
 
     /**

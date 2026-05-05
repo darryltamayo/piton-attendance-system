@@ -140,7 +140,8 @@ if ($loggedInUser) {
                             <option value="<?= $ev['id'] ?>"
                                 data-timeout="<?= htmlspecialchars($ev['timeout_deadline'] ?? '') ?>"
                                 data-endtime="<?= htmlspecialchars($ev['end_time'] ?? '') ?>"
-                                data-date="<?= htmlspecialchars($ev['event_date']) ?>">
+                                data-date="<?= htmlspecialchars($ev['event_date']) ?>"
+                                data-starttime="<?= htmlspecialchars($ev['start_time']) ?>">
                                 <?= htmlspecialchars($ev['title']) ?>
                                 (<?= date('g:i A', strtotime($ev['start_time'])) ?>
                                 <?= $ev['end_time'] ? '–'.date('g:i A', strtotime($ev['end_time'])) : '' ?>)
@@ -679,7 +680,12 @@ if ($loggedInUser) {
                 <?php endif; ?>
             </div>
 
-            <?php if (!empty($attendanceCards)):
+            <?php if (empty($attendanceCards) && $selectedEvent): ?>
+                <div class="empty-state" style="padding:40px 20px;">
+                    <div class="empty-icon">📋</div>
+                    <p>No attendance records yet for this event.</p>
+                </div>
+            <?php elseif (!empty($attendanceCards)):
                 // Count per status
                 $counts = ['present'=>0,'late'=>0,'absent'=>0,'excused'=>0];
                 foreach ($attendanceCards as $c) $counts[$c['status'] ?? 'absent']++;

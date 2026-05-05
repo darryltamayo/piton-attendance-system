@@ -384,7 +384,7 @@ function submitAvailability() {
     });
     
     if (slots.length === 0) {
-        showAvailAlert('Please select at least one day and add time slots.', false);
+        showToast('Please select at least one day and add time slots.', 'error');
         return;
     }
     
@@ -398,19 +398,18 @@ function submitAvailability() {
     })
     .then(r => r.json())
     .then(data => {
-        showAvailAlert(data.message, data.success);
+        showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) {
             setTimeout(() => location.reload(), 1500);
         }
     })
     .catch(err => {
-        showAvailAlert('Error: ' + err.message, false);
+        showToast('Error: ' + err.message, 'error');
     });
 }
 
-function showAvailAlert(message, success) {
-    const alert = document.getElementById('availAlert');
-    alert.style.display = 'block';
+// Remove old showAvailAlert function - now using toast
+
     alert.className = 'alert ' + (success ? 'alert-success' : 'alert-error');
     alert.textContent = message;
     window.scrollTo({top: 0, behavior: 'smooth'});
@@ -448,7 +447,7 @@ function handleDrop(e) {
 function submitScheduleUpload() {
     const fileInput = document.getElementById('scheduleFile');
     if (!fileInput.files || !fileInput.files[0]) {
-        showUploadAlert('Please select an image first.', false);
+        showToast('Please select an image first.', 'error');
         return;
     }
     
@@ -466,14 +465,14 @@ function submitScheduleUpload() {
     })
     .then(r => r.json())
     .then(data => {
-        showUploadAlert(data.message, data.success);
+        showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) {
             clearScheduleImage();
             setTimeout(() => location.reload(), 1500);
         }
     })
     .catch(err => {
-        showUploadAlert('Error: ' + err.message, false);
+        showToast('Error: ' + err.message, 'error');
     })
     .finally(() => {
         btn.disabled = false;
@@ -481,9 +480,8 @@ function submitScheduleUpload() {
     });
 }
 
-function showUploadAlert(message, success) {
-    const alert = document.getElementById('uploadAlert');
-    alert.style.display = 'block';
+// Remove old showUploadAlert function - now using toast
+
     alert.className = 'alert ' + (success ? 'alert-success' : 'alert-error');
     alert.textContent = message;
     window.scrollTo({top: 0, behavior: 'smooth'});

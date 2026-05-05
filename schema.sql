@@ -209,15 +209,13 @@ CREATE TABLE schedule_uploads (
 );
 
 -- ── Default admin account ─────────────────────────────────────────────────────
--- After importing, run reset_admin.php once to set the password.
--- Then delete reset_admin.php immediately.
--- Student ID: ADMIN001
--- Password will be set to: Admin@1234  (via reset_admin.php)
+-- Student ID: PITONADMIN22
+-- Password: piton2026
 INSERT INTO users (student_id, first_name, middle_name, last_name, email, year_level, section, password, role, status)
 VALUES (
-    'ADMIN001', 'System', '', 'Administrator',
+    'PITONADMIN22', 'System', '', 'Administrator',
     'admin@organization.edu', '4th Year', 'N/A',
-    'PLACEHOLDER_RUN_RESET_ADMIN_PHP',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'admin', 'approved'
 );
 
